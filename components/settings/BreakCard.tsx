@@ -1,15 +1,13 @@
 'use client'
-import { useState } from 'react'
 
 import { Break } from '@/lib/supabase/types'
-import { deleteBreak } from '@/lib/actions/breaks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { toast } from 'sonner'
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 
 interface BreakCardProps {
   breakItem: Break
+  onDelete: () => void
 }
 
 const dayOfWeekLabels: Record<string, string> = {
@@ -32,22 +30,12 @@ function formatTime(time: string): string {
   return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`
 }
 
-export default function BreakCard({ breakItem }: BreakCardProps) {
-  const router = useRouter()
+export default function BreakCard({ breakItem, onDelete }: BreakCardProps) {
   const [deleting, setDeleting] = useState(false)
 
   const handleDelete = async () => {
-    if (!confirm(`Delete "${breakItem.name}" break?`)) return
-    
     setDeleting(true)
-    const result = await deleteBreak(breakItem.id)
-    
-    if (result?.error) {
-      toast.error(result.error)
-    } else {
-      toast.success(`Deleted: ${breakItem.name}`)
-      router.refresh()
-    }
+    await onDelete()
     setDeleting(false)
   }
 

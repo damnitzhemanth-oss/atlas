@@ -1,29 +1,67 @@
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
-import { Toaster } from '@/components/ui/sonner'
+'use client'
+
+import { useEffect, useState } from 'react'
 import { getAllActivities } from '@/lib/actions/timetable'
 import { getSettings } from '@/lib/actions/settings'
 import { getBreaks } from '@/lib/actions/breaks'
+import { createClient } from '@/lib/supabase/client'
+import { Toaster } from '@/components/ui/sonner'
+import { Skeleton } from '@/components/ui/skeleton'
 import TimetableClient from './TimetableClient'
 
-export default async function TimetablePage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+export default function TimetablePage() {
+  const [loading, setLoading] = useState(true)
+  const [activities, setActivities] = useState<any[]>([])
+  const [settings, setSettings] = useState<any>(null)
+  const [breaks, setBreaks] = useState<any[]>([])
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
 
-  if (!user) {
-    redirect('/login')
+  const supabase = createClient()
+
+  const fetchData = async () => {
+    setLoading(true)
+    
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      setLoading(false)
+      return
+    }
+    
+    const [activitiesData, settingsData, breaksData] = await Promise.all([
+      getAllActivities(),
+      getSettings(),
+      getBreaks(),
+    ])
+    
+    setActivities(activitiesData)
+    setSettings(settingsData)
+    setBreaks(breaksData)
+    setLoading(false)
   }
 
-  // Fetch all data
-  const [activities, settings, breaks] = await Promise.all([
-    getAllActivities(),
-    getSettings(),
-    getBreaks(),
-  ])
+  useEffect(() => {
+    fetchData()
+  }, [refreshTrigger])
 
-  // Default settings if none exist
+  const handleRefresh = () => {
+    setRefreshTrigger(prev => prev + 1)
+  }
+
   const dayStartTime = settings?.day_start_time || '07:00'
   const dayEndTime = settings?.day_end_time || '22:00'
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="mx-auto max-w-4xl px-4 py-8">
+          <Skeleton className="h-8 w-48 mb-2" />
+          <Skeleton className="h-4 w-64 mb-8" />
+          <Skeleton className="h-12 w-full mb-6" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -41,6 +79,7 @@ export default async function TimetablePage() {
           breaks={breaks}
           dayStartTime={dayStartTime}
           dayEndTime={dayEndTime}
+          onRefresh={handleRefresh}
         />
       </div>
     </div>

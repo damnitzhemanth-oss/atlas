@@ -6,9 +6,10 @@ import DisruptionModal from './DisruptionModal'
 
 interface DisruptionButtonProps {
   hasIncompleteSessions: boolean
+  onRefresh: () => void
 }
 
-export default function DisruptionButton({ hasIncompleteSessions }: DisruptionButtonProps) {
+export default function DisruptionButton({ hasIncompleteSessions, onRefresh }: DisruptionButtonProps) {
   const [modalOpen, setModalOpen] = useState(false)
 
   // Hide button if no incomplete sessions
@@ -28,6 +29,7 @@ export default function DisruptionButton({ hasIncompleteSessions }: DisruptionBu
       <DisruptionModal 
         open={modalOpen} 
         onClose={() => setModalOpen(false)}
+        onRefresh={onRefresh}
       />
     </>
   )

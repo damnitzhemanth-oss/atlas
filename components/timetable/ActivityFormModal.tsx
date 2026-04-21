@@ -24,6 +24,7 @@ interface ActivityFormModalProps {
   breaks: Array<{ id: string; name: string; start_time: string; end_time: string; day_of_week: string }>
   dayStartTime: string
   dayEndTime: string
+  onRefresh: () => void  // ADD THIS
 }
 
 export default function ActivityFormModal({
@@ -35,6 +36,7 @@ export default function ActivityFormModal({
   breaks,
   dayStartTime,
   dayEndTime,
+  onRefresh,  // ADD THIS
 }: ActivityFormModalProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -92,22 +94,23 @@ export default function ActivityFormModal({
     }
     
     if (startTime && !isWithinDayWindow(startTime, dayStartTime, dayEndTime)) {
-  const confirmExtend = confirm(
-    `This activity starts at ${formatTimeDisplay(startTime)} which is outside your day window (${formatTimeDisplay(dayStartTime)} - ${formatTimeDisplay(dayEndTime)}).\n\nDo you want to add it anyway?`
-  )
-  if (!confirmExtend) {
-    newErrors.startTime = `Start time is outside your day window`
-  }
-}
-   // Check if end time is within day window - show warning instead of error
-if (endTime && !isWithinDayWindow(endTime, dayStartTime, dayEndTime)) {
-  const confirmExtend = confirm(
-    `This activity ends at ${formatTimeDisplay(endTime)} which is outside your day window (${formatTimeDisplay(dayStartTime)} - ${formatTimeDisplay(dayEndTime)}).\n\nDo you want to add it anyway?`
-  )
-  if (!confirmExtend) {
-    newErrors.endTime = `End time is outside your day window`
-  }
-}
+      const confirmExtend = confirm(
+        `This activity starts at ${formatTimeDisplay(startTime)} which is outside your day window (${formatTimeDisplay(dayStartTime)} - ${formatTimeDisplay(dayEndTime)}).\n\nDo you want to add it anyway?`
+      )
+      if (!confirmExtend) {
+        newErrors.startTime = `Start time is outside your day window`
+      }
+    }
+    
+    // Check if end time is within day window - show warning instead of error
+    if (endTime && !isWithinDayWindow(endTime, dayStartTime, dayEndTime)) {
+      const confirmExtend = confirm(
+        `This activity ends at ${formatTimeDisplay(endTime)} which is outside your day window (${formatTimeDisplay(dayStartTime)} - ${formatTimeDisplay(dayEndTime)}).\n\nDo you want to add it anyway?`
+      )
+      if (!confirmExtend) {
+        newErrors.endTime = `End time is outside your day window`
+      }
+    }
     
     // Check overlaps with existing activities (exclude self when editing)
     if (startTime && endTime) {
@@ -172,6 +175,7 @@ if (endTime && !isWithinDayWindow(endTime, dayStartTime, dayEndTime)) {
       setErrors({ form: result.error })
     } else {
       toast.success(editingActivity ? 'Activity updated!' : 'Activity added!')
+      onRefresh()  // ADD THIS - call refresh
       router.refresh()
       onClose()
     }

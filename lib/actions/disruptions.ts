@@ -2,8 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import { revalidatePath } from 'next/cache'
-import { revalidateAll } from './revalidate'  // ADD THIS
+import { revalidateAll } from './revalidate'
 
 export type DisruptionReason = 'tired' | 'phone' | 'outing' | 'sick' | 'family' | 'other'
 export type TimeLost = 15 | 30 | 60 | 120
@@ -13,7 +12,7 @@ export async function getDisruptionContext() {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    return { error: 'Not authenticated', sessions: [] }
+    return { error: 'Not authenticated', sessions: [], activeSession: null, hasIncompleteSessions: false }
   }
 
   const today = new Date()
@@ -26,10 +25,12 @@ export async function getDisruptionContext() {
     .select(`
       id,
       scheduled_time,
+      scheduled_date,
       completed,
       timetable:timetable_id (
         subject,
-        type
+        type,
+        duration_minutes
       )
     `)
     .eq('user_id', user.id)
@@ -40,9 +41,10 @@ export async function getDisruptionContext() {
 
   if (error) {
     console.error('Error fetching sessions:', error)
-    return { error: 'Failed to fetch sessions', sessions: [] }
+    return { error: 'Failed to fetch sessions', sessions: [], activeSession: null, hasIncompleteSessions: false }
   }
 
+  // Auto-detect currently active session (in progress)
   const now = new Date()
   let activeSession = null
 
@@ -51,8 +53,8 @@ export async function getDisruptionContext() {
     const sessionStart = new Date()
     sessionStart.setHours(hours, minutes, 0, 0)
     
-    const sessionEnd = new Date(sessionStart)
     const duration = (session.timetable as any)?.duration_minutes || 60
+    const sessionEnd = new Date(sessionStart)
     sessionEnd.setMinutes(sessionEnd.getMinutes() + duration)
     
     if (now >= sessionStart && now <= sessionEnd) {
@@ -79,9 +81,10 @@ export async function getDisruptionContext() {
 }
 
 export async function logDisruption(
-  sessionId: string | null,
+  sessionIds: string[],
   reason: DisruptionReason,
-  timeLostMinutes: TimeLost
+  timeLostMinutes: TimeLost,
+  dayEndTime: string
 ) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -90,31 +93,42 @@ export async function logDisruption(
     redirect('/login')
   }
 
+  // Calculate day remaining minutes (until user's day_end_time)
   const now = new Date()
+  const [endHour, endMinute] = dayEndTime.split(':').map(Number)
   const endOfDay = new Date()
-  endOfDay.setHours(22, 0, 0, 0)
+  endOfDay.setHours(endHour, endMinute, 0, 0)
   
   let dayRemainingMinutes = 0
   if (now < endOfDay) {
     dayRemainingMinutes = Math.floor((endOfDay.getTime() - now.getTime()) / (1000 * 60))
   }
 
-  const { error: disruptionError } = await supabase
-    .from('disruptions')
-    .insert({
-      user_id: user.id,
-      session_id: sessionId,
-      reason: reason,
-      time_lost_minutes: timeLostMinutes,
-      day_remaining_minutes: dayRemainingMinutes,
-      triggered_at: new Date().toISOString(),
-    })
+  // Insert disruption for each selected session
+  let hasError = false
+  for (const sessionId of sessionIds) {
+    const { error: disruptionError } = await supabase
+      .from('disruptions')
+      .insert({
+        user_id: user.id,
+        session_id: sessionId,
+        reason: reason,
+        time_lost_minutes: timeLostMinutes,
+        day_remaining_minutes: dayRemainingMinutes,
+        triggered_at: new Date().toISOString(),
+      })
 
-  if (disruptionError) {
-    console.error('Error logging disruption:', disruptionError)
-    return { error: 'Failed to log disruption' }
+    if (disruptionError) {
+      console.error('Error logging disruption:', disruptionError)
+      hasError = true
+    }
   }
 
+  if (hasError) {
+    return { error: 'Failed to log some disruptions' }
+  }
+
+  // Increment recovery count in habits
   const { data: existingHabits } = await supabase
     .from('habits')
     .select('recovery_count, streak_count, last_active_date')
@@ -136,8 +150,9 @@ export async function logDisruption(
 
   if (habitsError) {
     console.error('Error updating recovery count:', habitsError)
+    return { error: 'Failed to update recovery count' }
   }
 
-  await revalidateAll()  // ADD THIS
+  await revalidateAll()
   return { success: true, recoveryCount: newRecoveryCount }
 }

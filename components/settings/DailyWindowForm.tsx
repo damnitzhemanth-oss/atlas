@@ -1,30 +1,21 @@
 'use client'
 
-import { saveSettings, getSettings } from '@/lib/actions/settings'
+import { saveSettings } from '@/lib/actions/settings'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-export default function DailyWindowForm() {
+interface DailyWindowFormProps {
+  initialSettings: any
+  onRefresh: () => void
+}
+
+export default function DailyWindowForm({ initialSettings, onRefresh }: DailyWindowFormProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
-  const [initialLoading, setInitialLoading] = useState(true)
-  const [startTime, setStartTime] = useState('07:00')
-  const [endTime, setEndTime] = useState('22:00')
-
-  // Load existing settings
-  useEffect(() => {
-    const loadSettings = async () => {
-      const settings = await getSettings()
-      if (settings) {
-        setStartTime(settings.day_start_time.slice(0, 5))
-        setEndTime(settings.day_end_time.slice(0, 5))
-      }
-      setInitialLoading(false)
-    }
-    loadSettings()
-  }, [])
+  const [startTime, setStartTime] = useState(initialSettings?.day_start_time?.slice(0, 5) || '07:00')
+  const [endTime, setEndTime] = useState(initialSettings?.day_end_time?.slice(0, 5) || '22:00')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -40,13 +31,10 @@ export default function DailyWindowForm() {
       toast.error(result.error)
     } else {
       toast.success('Schedule saved!')
+      onRefresh()  // Call refresh instead of router.refresh
       router.refresh()
     }
     setLoading(false)
-  }
-
-  if (initialLoading) {
-    return <div className="text-center py-8 text-gray-500">Loading...</div>
   }
 
   return (

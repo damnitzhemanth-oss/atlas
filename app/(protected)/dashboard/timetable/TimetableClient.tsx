@@ -2,8 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { Timetable } from '@/lib/supabase/types'
-import { deleteActivity } from '@/lib/actions/timetable'
-import { copyDayActivities } from '@/lib/actions/timetable'
+import { deleteActivity, copyDayActivities } from '@/lib/actions/timetable'
 import WeekTabBar from '@/components/timetable/WeekTabBar'
 import DayView from '@/components/timetable/DayView'
 import ActivityFormModal from '@/components/timetable/ActivityFormModal'
@@ -15,6 +14,7 @@ interface TimetableClientProps {
   breaks: any[]
   dayStartTime: string
   dayEndTime: string
+  onRefresh: () => void
 }
 
 export default function TimetableClient({
@@ -22,6 +22,7 @@ export default function TimetableClient({
   breaks,
   dayStartTime,
   dayEndTime,
+  onRefresh,
 }: TimetableClientProps) {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<string>('mon')
@@ -30,13 +31,6 @@ export default function TimetableClient({
   const [editingActivity, setEditingActivity] = useState<Timetable | null>(null)
   const [copiedFromDay, setCopiedFromDay] = useState<string | null>(null)
   const [isPasting, setIsPasting] = useState(false)
-
-  // Refresh activities when modal closes
-  useEffect(() => {
-    if (!modalOpen) {
-      router.refresh()
-    }
-  }, [modalOpen, router])
 
   // Group activities by day
   const activitiesByDay = useMemo(() => {
@@ -51,7 +45,6 @@ export default function TimetableClient({
       }
     }
     
-    // Sort each day's activities by start_time
     for (const day in grouped) {
       grouped[day].sort((a, b) => {
         if (!a.start_time || !b.start_time) return 0
@@ -62,7 +55,6 @@ export default function TimetableClient({
     return grouped
   }, [activities])
 
-  // Get activity counts for tabs
   const activityCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const day of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun', 'holiday']) {
@@ -80,6 +72,7 @@ export default function TimetableClient({
     } else {
       toast.success('Activity deleted')
       setActivities(prev => prev.filter(a => a.id !== id))
+      onRefresh()  // Call refresh
       router.refresh()
     }
   }
@@ -99,6 +92,7 @@ export default function TimetableClient({
       toast.error(result.error)
     } else {
       toast.success(`Pasted ${result.copied} activities. ${result.skipped} skipped due to conflicts.`)
+      onRefresh()  // Call refresh
       router.refresh()
     }
     setIsPasting(false)
@@ -139,6 +133,7 @@ export default function TimetableClient({
         onClose={() => {
           setModalOpen(false)
           setEditingActivity(null)
+          onRefresh()  // Call refresh when modal closes
         }}
         editingActivity={editingActivity}
         dayOfWeek={activeTab}
@@ -146,6 +141,7 @@ export default function TimetableClient({
         breaks={breaks}
         dayStartTime={dayStartTime}
         dayEndTime={dayEndTime}
+        onRefresh={onRefresh}  // Pass refresh to modal
       />
     </>
   )

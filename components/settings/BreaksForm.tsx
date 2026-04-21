@@ -1,32 +1,25 @@
 'use client'
 
-import { addBreak, getBreaks } from '@/lib/actions/breaks'
-import { Break } from '@/lib/supabase/types'
+import { addBreak, deleteBreak } from '@/lib/actions/breaks'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import BreakCard from './BreakCard'
 
-export default function BreaksForm() {
+interface BreaksFormProps {
+  initialBreaks: any[]
+  onRefresh: () => void
+}
+
+export default function BreaksForm({ initialBreaks, onRefresh }: BreaksFormProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
-  const [initialLoading, setInitialLoading] = useState(true)
-  const [breaks, setBreaks] = useState<Break[]>([])
+  const [breaks, setBreaks] = useState(initialBreaks)
   const [name, setName] = useState('')
   const [startTime, setStartTime] = useState('12:00')
   const [endTime, setEndTime] = useState('13:00')
   const [dayOfWeek, setDayOfWeek] = useState('all')
-
-  // Load existing breaks
-  useEffect(() => {
-    const loadBreaks = async () => {
-      const breaksList = await getBreaks()
-      setBreaks(breaksList)
-      setInitialLoading(false)
-    }
-    loadBreaks()
-  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -48,16 +41,24 @@ export default function BreaksForm() {
       setStartTime('12:00')
       setEndTime('13:00')
       setDayOfWeek('all')
+      onRefresh()  // Call refresh
       router.refresh()
-      // Refresh breaks list
-      const updatedBreaks = await getBreaks()
-      setBreaks(updatedBreaks)
     }
     setLoading(false)
   }
 
-  if (initialLoading) {
-    return <div className="text-center py-8 text-gray-500">Loading breaks...</div>
+  const handleDelete = async (breakId: string, breakName: string) => {
+    if (!confirm(`Delete "${breakName}" break?`)) return
+    
+    const result = await deleteBreak(breakId)
+    
+    if (result?.error) {
+      toast.error(result.error)
+    } else {
+      toast.success(`Deleted: ${breakName}`)
+      onRefresh()  // Call refresh
+      router.refresh()
+    }
   }
 
   return (
@@ -139,7 +140,11 @@ export default function BreaksForm() {
         <div className="space-y-3">
           <h3 className="font-medium text-gray-900">Your breaks</h3>
           {breaks.map((breakItem) => (
-            <BreakCard key={breakItem.id} breakItem={breakItem} />
+            <BreakCard 
+              key={breakItem.id} 
+              breakItem={breakItem} 
+              onDelete={() => handleDelete(breakItem.id, breakItem.name)}
+            />
           ))}
         </div>
       ) : (

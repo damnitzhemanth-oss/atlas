@@ -10,12 +10,14 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { getDisruptionContext, logDisruption, type DisruptionReason, type TimeLost } from '@/lib/actions/disruptions'
+import { getSettings } from '@/lib/actions/settings'
 import { useRouter } from 'next/navigation'
 import RecoveryConfirmation from './RecoveryConfirmation'
 
 interface DisruptionModalProps {
   open: boolean
   onClose: () => void
+  onRefresh: () => void  // ADD THIS
 }
 
 type SessionOption = {
@@ -47,15 +49,16 @@ const timeLostButtons: { value: TimeLost; label: string }[] = [
   { value: 120, label: '2+ hours' },
 ]
 
-export default function DisruptionModal({ open, onClose }: DisruptionModalProps) {
+export default function DisruptionModal({ open, onClose, onRefresh }: DisruptionModalProps) {
   const router = useRouter()
   const [step, setStep] = useState<'select' | 'confirming'>('select')
   const [loading, setLoading] = useState(false)
   const [sessions, setSessions] = useState<SessionOption[]>([])
   const [activeSession, setActiveSession] = useState<SessionOption | null>(null)
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
   const [selectedReason, setSelectedReason] = useState<DisruptionReason | null>(null)
   const [selectedTimeLost, setSelectedTimeLost] = useState<TimeLost | null>(null)
+  const [dayEndTime, setDayEndTime] = useState('22:00')
 
   // Load disruption context when modal opens
   useEffect(() => {
@@ -67,7 +70,13 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
         }
         if (context.activeSession) {
           setActiveSession(context.activeSession)
-          setSelectedSessionId(context.activeSession.id)
+          setSelectedSessionIds([context.activeSession.id])
+        }
+        
+        // Get user settings for day end time
+        const settings = await getSettings()
+        if (settings?.day_end_time) {
+          setDayEndTime(settings.day_end_time.slice(0, 5))
         }
       }
       loadContext()
@@ -76,17 +85,27 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
       setStep('select')
       setSelectedReason(null)
       setSelectedTimeLost(null)
+      if (!activeSession) {
+        setSelectedSessionIds([])
+      }
     }
-  }, [open])
+  }, [open, activeSession])
+
+  const toggleSessionSelection = (sessionId: string) => {
+    setSelectedSessionIds(prev =>
+      prev.includes(sessionId)
+        ? prev.filter(id => id !== sessionId)
+        : [...prev, sessionId]
+    )
+  }
 
   const handleSubmit = async () => {
-    if (!selectedReason || !selectedTimeLost) return
-    if (!selectedSessionId && sessions.length > 0) return
+    if (!selectedReason || !selectedTimeLost || selectedSessionIds.length === 0) return
 
     setLoading(true)
     setStep('confirming')
 
-    const result = await logDisruption(selectedSessionId, selectedReason, selectedTimeLost)
+    const result = await logDisruption(selectedSessionIds, selectedReason, selectedTimeLost, dayEndTime)
     
     if (result?.error) {
       console.error('Disruption error:', result.error)
@@ -96,6 +115,7 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
       // Show recovery confirmation for 1.5 seconds then close and refresh
       setTimeout(() => {
         onClose()
+        onRefresh()
         router.refresh()
         setLoading(false)
         setStep('select')
@@ -103,7 +123,7 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
     }
   }
 
-  const isValid = selectedReason && selectedTimeLost && (selectedSessionId || sessions.length === 0)
+  const isValid = selectedReason && selectedTimeLost && selectedSessionIds.length > 0
 
   // Format session display
   const getSessionDisplay = (session: SessionOption) => {
@@ -129,7 +149,7 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
             🌿 It's okay. What happened?
           </DialogTitle>
           <DialogDescription className="text-center">
-            Atlas is here to help you recover. No judgment.
+            Atlas will rebuild your day around it. No judgment.
           </DialogDescription>
         </DialogHeader>
 
@@ -138,26 +158,36 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
           {sessions.length > 0 && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-3">
-                Which session was interrupted?
+                Which session was affected? (select one or more)
               </label>
               {activeSession ? (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-2">
                   <p className="text-sm text-amber-800 font-medium">Currently active:</p>
                   <p className="text-lg font-semibold">{getSessionDisplay(activeSession)}</p>
+                  <p className="text-xs text-gray-500 mt-1">✓ Auto-selected</p>
                 </div>
               ) : (
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {sessions.map((session) => (
                     <button
                       key={session.id}
-                      onClick={() => setSelectedSessionId(session.id)}
+                      onClick={() => toggleSessionSelection(session.id)}
                       className={`w-full text-left p-3 rounded-lg border transition-all ${
-                        selectedSessionId === session.id
+                        selectedSessionIds.includes(session.id)
                           ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-200'
                           : 'border-gray-200 hover:border-amber-300'
                       }`}
                     >
-                      {getSessionDisplay(session)}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedSessionIds.includes(session.id)}
+                          onChange={() => toggleSessionSelection(session.id)}
+                          className="w-4 h-4 text-amber-500"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                        <span>{getSessionDisplay(session)}</span>
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -220,13 +250,12 @@ export default function DisruptionModal({ open, onClose }: DisruptionModalProps)
               {loading ? 'Processing...' : 'Got it — let\'s recover'}
             </Button>
             
-            <Button
+            <button
               onClick={onClose}
-              variant="ghost"
-              className="w-full text-gray-500"
+              className="w-full text-center text-sm text-gray-500 hover:text-gray-700 py-2"
             >
-              Cancel
-            </Button>
+              Never mind, I'm back on track
+            </button>
           </div>
         </div>
       </DialogContent>

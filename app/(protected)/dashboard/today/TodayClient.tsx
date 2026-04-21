@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { TodaySession } from '@/lib/actions/sessions'
 import { getBreaksForDay } from '@/lib/logic/planGenerator'
 import SessionCard from '@/components/today/SessionCard'
@@ -10,7 +10,7 @@ import TodayHeader from '@/components/today/TodayHeader'
 import SmartGenerateModal from '@/components/today/SmartGenerateModal'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+ import DisruptionButton from '@/components/disruption/DisruptionButton'  // ADD THIS at top
 
 interface TodayClientProps {
   initialSessions: TodaySession[]
@@ -19,6 +19,7 @@ interface TodayClientProps {
   dayStartTime: string
   dayEndTime: string
   breaks: any[]
+  onRefresh: () => Promise<void>  // ADD THIS
 }
 
 export default function TodayClient({
@@ -28,18 +29,11 @@ export default function TodayClient({
   dayStartTime,
   dayEndTime,
   breaks,
+  onRefresh,  // ADD THIS
 }: TodayClientProps) {
-  const router = useRouter()
   const [sessions, setSessions] = useState(initialSessions)
   const [modalOpen, setModalOpen] = useState(false)
   const [isRegenerating, setIsRegenerating] = useState(false)
-
-  // Refresh sessions when modal closes
-  useEffect(() => {
-    if (!modalOpen) {
-      router.refresh()
-    }
-  }, [modalOpen, router])
 
   // Get today's date
   const today = new Date()
@@ -114,12 +108,10 @@ export default function TodayClient({
     setModalOpen(true)
   }
 
-  const handleModalClose = () => {
+  const handleModalClose = async () => {
     setModalOpen(false)
     setIsRegenerating(false)
-    setTimeout(() => {
-      router.refresh()
-    }, 100)
+    await onRefresh()  // CHANGE THIS - call onRefresh instead of router.refresh
   }
 
   // Empty state - no timetable entries for today
@@ -178,56 +170,69 @@ export default function TodayClient({
           onClose={handleModalClose}
           isRegenerating={false}
           dayEndTime={dayEndTime}
+          onRefresh={onRefresh}  // ADD THIS - pass refresh to modal
         />
       </div>
     )
   }
 
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      <TodayHeader
-        dayOfWeek={dayOfWeek}
-        date={today}
-        startTime={dayStartTime}
-        endTime={dayEndTime}
-        hasPlan={true}
-      />
+ 
 
-      <div className="space-y-3">
-        {timelineItems.map((item, index) => (
-          <div key={index}>
-            {item.type === 'session' ? (
-              <SessionCard session={item.data} />
-            ) : (
-              <BreakBlock
-                name={item.data.name}
-                start_time={item.data.start_time}
-                end_time={item.data.end_time}
-              />
-            )}
-          </div>
-        ))}
-      </div>
+// ... inside the component, after the return statement when there are sessions:
 
-      <OverflowSection sessions={overflowSessions} />
+return (
+  <div className="mx-auto max-w-3xl px-4 py-8">
+    <TodayHeader
+      dayOfWeek={dayOfWeek}
+      date={today}
+      startTime={dayStartTime}
+      endTime={dayEndTime}
+      hasPlan={true}
+    />
 
-      <div className="mt-8 flex justify-center">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleRegenerate}
-          className="text-gray-500"
-        >
-          Regenerate Plan
-        </Button>
-      </div>
+    <div className="space-y-3">
+      {timelineItems.map((item, index) => (
+        <div key={index}>
+          {item.type === 'session' ? (
+            <SessionCard session={item.data} onRefresh={onRefresh} />
+          ) : (
+            <BreakBlock
+              name={item.data.name}
+              start_time={item.data.start_time}
+              end_time={item.data.end_time}
+            />
+          )}
+        </div>
+      ))}
+    </div>
 
-      <SmartGenerateModal
-        open={modalOpen}
-        onClose={handleModalClose}
-        isRegenerating={isRegenerating}
-        dayEndTime={dayEndTime}
+    <OverflowSection sessions={overflowSessions} />
+
+    {/* ADD THIS - Disruption Button */}
+    <div className="mt-6">
+      <DisruptionButton 
+        hasIncompleteSessions={normalSessions.length > 0} 
+        onRefresh={onRefresh}
       />
     </div>
-  )
-}
+
+    <div className="mt-4 flex justify-center">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={handleRegenerate}
+        className="text-gray-500"
+      >
+        Regenerate Plan
+      </Button>
+    </div>
+
+    <SmartGenerateModal
+      open={modalOpen}
+      onClose={handleModalClose}
+      isRegenerating={isRegenerating}
+      dayEndTime={dayEndTime}
+      onRefresh={onRefresh}
+    />
+  </div>
+)}

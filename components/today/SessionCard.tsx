@@ -10,6 +10,7 @@ import { useState, useEffect } from 'react'
 
 interface SessionCardProps {
   session: TodaySession
+  onRefresh?: () => Promise<void>  // ADD THIS
 }
 
 const typeColors = {
@@ -56,7 +57,7 @@ function formatTimeDisplay(time: string): string {
   return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`
 }
 
-export default function SessionCard({ session }: SessionCardProps) {
+export default function SessionCard({ session, onRefresh }: SessionCardProps) {  // ADD onRefresh
   const router = useRouter()
   const [status, setStatus] = useState<'upcoming' | 'in-progress' | 'completed'>(() => 
     session.completed ? 'completed' : getSessionStatus(session.scheduled_time, session.duration_minutes)
@@ -75,7 +76,7 @@ export default function SessionCard({ session }: SessionCardProps) {
   }, [session.scheduled_time, session.duration_minutes, session.completed])
 
   const handleComplete = async (e: React.MouseEvent) => {
-    e.stopPropagation() // Prevent navigation to detail page
+    e.stopPropagation()
     setCompleting(true)
     const result = await completeSession(session.id)
     
@@ -84,7 +85,8 @@ export default function SessionCard({ session }: SessionCardProps) {
     } else {
       toast.success(`Completed: ${session.subject}`)
       setStatus('completed')
-      router.refresh()
+      await onRefresh?.()  // ADD THIS - call refresh if provided
+      router.refresh()  // Keep as fallback
     }
     setCompleting(false)
   }

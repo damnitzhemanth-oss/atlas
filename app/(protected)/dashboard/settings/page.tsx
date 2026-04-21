@@ -1,16 +1,62 @@
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
+'use client'
+
+import { useEffect, useState } from 'react'
+import { getSettings, saveSettings } from '@/lib/actions/settings'
+import { getBreaks, addBreak, deleteBreak } from '@/lib/actions/breaks'
+import { createClient } from '@/lib/supabase/client'
 import { Toaster } from '@/components/ui/sonner'
+import { Skeleton } from '@/components/ui/skeleton'
 import DailyWindowForm from '@/components/settings/DailyWindowForm'
 import BreaksForm from '@/components/settings/BreaksForm'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-export default async function SettingsPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+export default function SettingsPage() {
+  const [loading, setLoading] = useState(true)
+  const [userId, setUserId] = useState<string | null>(null)
+  const [settings, setSettings] = useState<any>(null)
+  const [breaks, setBreaks] = useState<any[]>([])
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
 
-  if (!user) {
-    redirect('/login')
+  const supabase = createClient()
+
+  const fetchData = async () => {
+    setLoading(true)
+    
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      setLoading(false)
+      return
+    }
+    setUserId(user.id)
+    
+    const settingsData = await getSettings()
+    setSettings(settingsData)
+    
+    const breaksData = await getBreaks()
+    setBreaks(breaksData)
+    
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    fetchData()
+  }, [refreshTrigger])
+
+  const handleRefresh = () => {
+    setRefreshTrigger(prev => prev + 1)
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="mx-auto max-w-3xl px-4 py-8">
+          <Skeleton className="h-8 w-32 mb-2" />
+          <Skeleton className="h-4 w-64 mb-8" />
+          <Skeleton className="h-64 w-full mb-6" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -34,7 +80,10 @@ export default async function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <DailyWindowForm />
+              <DailyWindowForm 
+                initialSettings={settings} 
+                onRefresh={handleRefresh} 
+              />
             </CardContent>
           </Card>
 
@@ -47,7 +96,10 @@ export default async function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <BreaksForm />
+              <BreaksForm 
+                initialBreaks={breaks} 
+                onRefresh={handleRefresh} 
+              />
             </CardContent>
           </Card>
         </div>

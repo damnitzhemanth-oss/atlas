@@ -18,6 +18,7 @@ interface SmartGenerateModalProps {
   onClose: () => void
   isRegenerating: boolean
   dayEndTime: string
+  onRefresh?: () => Promise<void>  // ADD THIS
 }
 
 export default function SmartGenerateModal({
@@ -25,6 +26,7 @@ export default function SmartGenerateModal({
   onClose,
   isRegenerating,
   dayEndTime,
+  onRefresh,  // ADD THIS
 }: SmartGenerateModalProps) {
   const router = useRouter()
   const [step, setStep] = useState<'start' | 'end'>('start')
@@ -84,7 +86,8 @@ export default function SmartGenerateModal({
       toast.error(result.error)
     } else {
       toast.success(isRegenerating ? 'Plan regenerated!' : 'Plan generated!')
-      router.refresh()
+      await onRefresh?.()  // ADD THIS - call refresh if provided
+      router.refresh()  // Keep as fallback
       onClose()
       resetModal()
     }
