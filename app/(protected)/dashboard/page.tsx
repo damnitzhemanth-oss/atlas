@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import LogoutButton from './logout-button'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
 
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  // If not logged in, redirect to login
   if (!user) {
     redirect('/login')
   }
@@ -24,10 +25,28 @@ export default async function DashboardPage() {
           <LogoutButton />
         </div>
 
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <Link href="/dashboard/today">
+            <Button className="w-full h-24 text-lg">
+              📅 Today's Plan
+            </Button>
+          </Link>
+          <Link href="/dashboard/timetable">
+            <Button variant="outline" className="w-full h-24 text-lg">
+              📋 Manage Timetable
+            </Button>
+          </Link>
+          <Link href="/dashboard/settings">
+            <Button variant="outline" className="w-full h-24 text-lg">
+              ⚙️ Settings
+            </Button>
+          </Link>
+        </div>
+
         <div className="mt-8 rounded-lg bg-white p-6 shadow-md">
           <h2 className="text-xl font-semibold text-gray-900">Your Study Hub</h2>
           <p className="mt-2 text-gray-600">
-            This is your protected dashboard. Only logged-in users can see this.
+            Atlas helps you recover your schedule when life interrupts.
           </p>
           <p className="mt-4 text-sm text-gray-500">
             User ID: {user.id}
